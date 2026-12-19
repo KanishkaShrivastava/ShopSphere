@@ -1,5 +1,4 @@
 import express from "express";
-
 import upload from "../middleware/uploadMiddleware.js";
 
 import {
@@ -7,10 +6,7 @@ import {
     getProductById,
     createProduct,
     uploadProductImages,
-    replaceProductImages
-} from "../controllers/productController.js";
-
-import {
+    replaceProductImages,
     getAdminProducts,
     updateProduct,
     deleteProduct
@@ -23,12 +19,13 @@ import {
 
 const router = express.Router();
 
+// ADMIN ROUTES
+router.get("/admin", protect, adminOnly, getAdminProducts);
+
 // PUBLIC ROUTES
 router.get("/", getProducts);
-router.get("/admin", protect, adminOnly, getAdminProducts);
 router.get("/:id", getProductById);
 
-// ADMIN ROUTES
 router.post(
     "/",
     protect,
@@ -53,27 +50,6 @@ router.put(
     replaceProductImages
 );
 
-// ADMIN: GET ALL PRODUCTS INCLUDING INACTIVE
-router.get(
-    "/admin",
-    protect,
-    adminOnly,
-    getAdminProducts
-);
-
-// PUBLIC ROUTES
-router.get("/", getProducts);
-router.get("/:id", getProductById);
-
-// ADMIN ROUTES
-router.post(
-    "/",
-    protect,
-    adminOnly,
-    upload.array("images", 5),
-    createProduct
-);
-
 router.put(
     "/:id",
     protect,
@@ -87,6 +63,5 @@ router.delete(
     adminOnly,
     deleteProduct
 );
-
 
 export default router;
