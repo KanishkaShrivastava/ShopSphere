@@ -675,7 +675,6 @@ ShopSphere is an ongoing learning project. New features, improvements, and optim
 The primary goal of this project is to transform theoretical knowledge into practical development experience by building and maintaining a real-world application.
 
 ---
-
 ## 👩‍💻 Author
 
 **Kanishka Shrivastava**
@@ -684,6 +683,7 @@ Aspiring Full-Stack MERN Developer
 
 - GitHub: [KanishkaShrivastava](https://github.com/KanishkaShrivastava)
 - Project: [ShopSphere](https://github.com/KanishkaShrivastava/ShopSphere)
+- Live Website: (https://shopsphere-llem.onrender.com)
 
 ---
 
