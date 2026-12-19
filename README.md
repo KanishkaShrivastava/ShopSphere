@@ -13,7 +13,7 @@
 
 This project is a hands-on learning initiative aimed at understanding modern full-stack web development by building a real-world e-commerce platform from scratch.
 
-The application provides a complete shopping experience, including product browsing, authentication, cart management, wishlist functionality, order placement, and administrative operations.
+The application provides a complete shopping experience, including product browsing, authentication, cart management,order placement, and administrative operations.
 
 Through this project, I am strengthening my understanding of frontend development, backend architecture, RESTful APIs, database management, authentication, state management, version control, and application deployment.
 
@@ -45,7 +45,6 @@ Through this project, I am strengthening my understanding of frontend developmen
 - Product search and sorting
 - Individual product details
 - Shopping cart management
-- Wishlist functionality
 - Order placement
 - Order history
 - User profile management
@@ -395,7 +394,6 @@ Each feature represents a development concept that I have explored, implemented,
 **What I implemented:**
 
 - Shopping cart state
-- Wishlist state
 - User authentication state
 - Product state management
 
@@ -594,7 +592,6 @@ Improved my understanding of professional repository organization and version co
 - [x] Product data integration
 - [x] Redux Toolkit integration
 - [ ] Complete cart persistence testing
-- [ ] Complete wishlist testing
 - [ ] End-to-end order flow testing
 - [ ] Admin authorization testing
 

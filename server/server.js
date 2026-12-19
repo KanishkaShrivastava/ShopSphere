@@ -13,7 +13,6 @@ import productRoutes from "./src/routes/productRoutes.js";
 import categoryRoutes from "./src/routes/categoryRoutes.js";
 import cartRoutes from "./src/routes/cartRoutes.js";
 import orderRoutes from "./src/routes/orderRoutes.js";
-import wishlistRoutes from "./src/routes/wishlistRoutes.js";
 
 
 dotenv.config();
@@ -52,7 +51,6 @@ app.use("/api/products", productRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/orders", orderRoutes);
-app.use("/api/wishlist", wishlistRoutes);
 
 // Handle unknown API routes
 app.use("/api", (req, res) => {
