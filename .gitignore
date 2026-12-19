@@ -6,6 +6,7 @@ node_modules/
 .env.*
 !.env.example
 
+server/client/dist/
 # Vite generated build
 client/dist/
 
