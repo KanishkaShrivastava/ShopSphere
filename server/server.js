@@ -77,10 +77,8 @@ const startServer = async () => {
     try {
         await connectDB();
 
-        app.listen(PORT, () => {
-            console.log(`ShopSphere running at http://localhost:${PORT}`);
-            console.log(`Frontend directory: ${frontendPath}`);
-            console.log(`Image directory: ${uploadsPath}`);
+       app.listen(PORT, "0.0.0.0", () => {
+           console.log(`ShopSphere running on port ${PORT}`);
         });
 
     } catch (error) {
