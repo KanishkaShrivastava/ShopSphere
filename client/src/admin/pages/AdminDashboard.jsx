@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import api from "../../api/axios";
+import api from "../../api/v1/axios";
 import { useProducts } from "../context/ProductContext";
 import { selectCurrentUser } from "../../features/auth/authSlice";
 import { selectOrders } from "../../features/orders/ordersSlice";

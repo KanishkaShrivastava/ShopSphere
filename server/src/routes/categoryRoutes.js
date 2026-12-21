@@ -8,10 +8,8 @@ import {
   deleteCategory,
 } from "../controllers/categoryController.js";
 
-import {
-  protect,
-  adminOnly,
-} from "../middleware/authMiddleware.js";
+import {protect} from "../middleware/authMiddleware.js";
+import { adminOnly} from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
 

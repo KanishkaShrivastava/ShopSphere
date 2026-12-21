@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../../api/axios";
+import api from "../../api/v1/axios";
 import { formatPrice } from "../../utils/formatPrice";
 
 const ORDER_STATUSES = ["processing", "shipped", "delivered", "cancelled"];
@@ -69,7 +69,7 @@ function AdminOrders() {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table className="w-full text-left min-w-[720px]">
+          <table className="w-full text-left min-w-180">
             <thead className="bg-slate-100 text-slate-600 text-sm">
               <tr>
                 <th className="p-4">Order ID</th>

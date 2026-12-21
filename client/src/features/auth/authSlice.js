@@ -1,5 +1,5 @@
 import { createSlice } from "@reduxjs/toolkit";
-import api from "../../api/axios";
+import api from "../../api/v1/axios";
 
 const AUTH_STORAGE_KEY = "shopsphere_auth";
 

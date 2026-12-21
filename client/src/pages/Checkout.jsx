@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import api from "../api/axios";
+import api from "../api/v1/axios";
 import {
   clearCart,
   selectCartItems,

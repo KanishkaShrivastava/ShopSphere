@@ -7,7 +7,7 @@ import {
   useCallback,
 } from "react";
 
-import api from "../../api/axios";
+import api from "../../api/v1/axios";
 
 const ProductContext = createContext(null);
 
