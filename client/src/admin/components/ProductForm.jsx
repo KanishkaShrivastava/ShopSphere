@@ -15,13 +15,14 @@ const emptyProduct = {
 function ProductForm({ initialData, onSubmit, buttonText }) {
   const { categories } = useProducts();
   const [formData, setFormData] = useState(() => ({
-    ...emptyProduct,
-    ...initialData,
-    price: initialData?.price ?? "",
-    oldPrice: initialData?.oldPrice ?? "",
-    rating: initialData?.rating ?? "0",
-    ratingCount: initialData?.ratingCount ?? "0",
-  }));
+  ...emptyProduct,
+  ...initialData,
+  price: initialData?.price ?? "",
+  oldPrice: initialData?.oldPrice ?? "",
+  rating: initialData?.rating ?? "0",
+  ratingCount: initialData?.ratingCount ?? "0",
+  category: initialData?.category?._id ?? initialData?.category ?? "",
+}));
 
   const [errors, setErrors] = useState({});
 
@@ -135,15 +136,15 @@ function ProductForm({ initialData, onSubmit, buttonText }) {
 
           <select
             name="category"
-            value={formData.category}
+            value={formData.category ?? ""}
             onChange={handleChange}
             className="w-full border border-slate-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             <option value="">Select a category</option>
 
-            {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
+           {(categories ?? []).map((category) => (
+              <option key={category?._id} value={category?._id}>
+                {category?.name ?? "Unknown Category"}
               </option>
             ))}
           </select>

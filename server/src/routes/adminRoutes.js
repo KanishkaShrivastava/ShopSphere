@@ -24,7 +24,7 @@ router.use(adminOnly);
 router.get("/dashboard", getDashboard);
 
 // User Management
-router.get("/users", getAllUsers);
+router.get("/users", protect, adminOnly, getAllUsers);
 router.delete("/users/:id", deleteUser);
 
 // Order Management

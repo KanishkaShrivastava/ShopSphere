@@ -12,6 +12,7 @@ function AdminDashboard() {
   const user = useSelector(selectCurrentUser);
   const localOrders = useSelector(selectOrders);
   const [serverOrders, setServerOrders] = useState(null);
+  const [totalProducts, setTotalProducts] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -22,14 +23,28 @@ function AdminDashboard() {
       .then((res) => {
         if (active) setServerOrders(res.data?.orders || []);
       })
-      .catch(() => {
-        // Fall back to local orders if unauthorized or offline
-      });
+      .catch(() => {});
 
     return () => {
       active = false;
     };
   }, [user]);
+  useEffect(() => {
+  api.get("/products?limit=1")
+    .then((res) => {
+      const total =
+        res.data?.pagination?.total ??
+        res.data?.totalProducts ??
+        res.data?.total;
+
+      if (typeof total === "number") {
+        setTotalProducts(total);
+      }
+    })
+    .catch((error) => {
+      console.error("Product count error:", error);
+    });
+}, []);
 
   const orders = serverOrders ?? localOrders;
   const totalSales = orders.reduce(
@@ -40,7 +55,7 @@ function AdminDashboard() {
   const stats = [
     { title: "Total Sales", value: formatPrice(totalSales), icon: "💰" },
     { title: "Total Orders", value: String(orders.length), icon: "🛒" },
-    { title: "Total Products", value: String(products.length), icon: "📦" },
+    { title: "Total Products", value: totalProducts === null ? "..." : String(totalProducts), icon: "📦" },
     { title: "Categories", value: String(categories.length), icon: "🏷️" },
   ];
 
@@ -64,5 +79,8 @@ function AdminDashboard() {
     </div>
   );
 }
+
+
+
 
 export default AdminDashboard;

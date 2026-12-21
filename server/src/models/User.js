@@ -11,7 +11,7 @@ const addressSchema = new mongoose.Schema({
     postalCode: { type: String, trim: true },
     country: { type: String, trim: true, default: "India" },
 },
-{_id:true}
+{_id:false}
 );
 const userSchema = new mongoose.Schema(
   {

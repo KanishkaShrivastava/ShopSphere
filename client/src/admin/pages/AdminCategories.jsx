@@ -1,15 +1,9 @@
-
 import { useState } from "react";
 import { useProducts } from "../context/ProductContext";
 
 function AdminCategories() {
-  const {
-    categories,
-    products,
-    addCategory,
-    updateCategory,
-    deleteCategory,
-  } = useProducts();
+  const { categories, products, addCategory, updateCategory, deleteCategory } =
+    useProducts();
 
   const [categoryName, setCategoryName] = useState("");
   const [editingCategory, setEditingCategory] = useState(null);
@@ -31,19 +25,19 @@ function AdminCategories() {
   }
 
   function handleEdit(category) {
-    setEditingCategory(category);
-    setCategoryName(category);
+    setEditingCategory(category._id);
+    setCategoryName(category.name);
     setMessage("");
   }
 
   function handleDelete(category) {
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${category}"?`
+      `Are you sure you want to delete "${category.name}"?`,
     );
 
     if (!confirmed) return;
 
-    const result = deleteCategory(category);
+    const result = deleteCategory(category._id);
     setMessage(result.message);
   }
 
@@ -99,9 +93,7 @@ function AdminCategories() {
           )}
         </div>
 
-        {message && (
-          <p className="text-sm mt-3 text-slate-600">{message}</p>
-        )}
+        {message && <p className="text-sm mt-3 text-slate-600">{message}</p>}
       </form>
 
       {/* CATEGORY TABLE */}
@@ -118,27 +110,29 @@ function AdminCategories() {
 
           <tbody>
             {categories.map((category) => {
-              const productCount = products.filter(
-                (product) => product.category === category
-              ).length;
+              const productCount = products.filter((product) => {
+                const productCategoryId =
+                  product.category?._id ?? product.category;
+
+                return String(productCategoryId) === String(category._id);
+              }).length;
 
               return (
-                <tr key={category} className="border-t border-slate-200">
-                  <td className="p-4 font-medium">{category}</td>
+                <tr key={category.name} className="border-t border-slate-200">
+                  <td className="p-4 font-medium">{category.name}</td>
 
                   <td className="p-4">{productCount}</td>
 
                   <td className="p-4">
                     <div className="flex gap-4">
                       <button
-                        onClick={() => handleEdit(category)}
+                        onClick={() => handleEdit(category.name)}
                         className="text-blue-600 hover:underline"
                       >
                         Edit
                       </button>
-
                       <button
-                        onClick={() => handleDelete(category)}
+                        onClick={() => handleDelete(category.name)}
                         className="text-red-600 hover:underline"
                       >
                         Delete
