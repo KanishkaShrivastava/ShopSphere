@@ -9,15 +9,13 @@ function ProductCard({ product, onAddToCart }) {
   const [added, setAdded] = useState(false);
 
   const discount = product.oldPrice
-    ? Math.round(
-        ((product.oldPrice - product.price) / product.oldPrice) * 100
-      )
+    ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
     : 0;
 
   const rating =
     typeof product.rating === "object"
-      ? product.rating?.rate ?? 0
-      : product.rating ?? 0;
+      ? (product.rating?.rate ?? 0)
+      : (product.rating ?? 0);
 
   const handleAdd = () => {
     if (onAddToCart) {
@@ -33,14 +31,20 @@ function ProductCard({ product, onAddToCart }) {
     <div className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition duration-200 hover:-translate-y-1 hover:border-slate-300 hover:shadow-lg">
       <Link to={`/products/${product.id}`} className="block">
         <div className="relative mb-3.5 flex h-48 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
-          <img
-            src={product.image}
-            alt={product.name}
-            className="h-full w-full object-contain p-3.5 transition-transform duration-300 group-hover:scale-105"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              className="h-full w-full object-contain p-3.5 transition-transform duration-300 group-hover:scale-105"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-sm text-gray-400">
+              No Image Available
+            </div>
+          )}
 
           {discount > 0 && (
             <span className="absolute top-2.5 left-2.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">

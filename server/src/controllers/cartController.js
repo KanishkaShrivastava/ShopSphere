@@ -1,19 +1,44 @@
-
 import mongoose from "mongoose";
 import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
 
+import {
+  getCache,
+  setCache,
+  getCacheVersion,
+  invalidateCache,
+} from "../utils/cache.js";
+
 // GET CUSTOMER CART
 export const getCart = async (req, res) => {
   try {
-    let cart = await Cart.findOne({ user: req.user._id })
-      .populate("items.product", "name price images stock isActive");
+    const userId = req.user._id.toString();
 
-    if (!cart) {
-      cart = await Cart.create({ user: req.user._id, items: [] });
+    const cartVersion = await getCacheVersion("cart");
+    const productVersion = await getCacheVersion("products");
+
+    const cacheKey =
+      `cart:${userId}:v${cartVersion}:p${productVersion}`;
+
+    const cached = await getCache(cacheKey);
+
+    if (cached) {
+      return res.status(200).json(cached);
     }
 
-    // Exclude products that have been deactivated or deleted.
+    let cart = await Cart.findOne({ user: userId })
+      .populate(
+        "items.product",
+        "name price images stock isActive"
+      );
+
+    if (!cart) {
+      cart = await Cart.create({
+        user: userId,
+        items: [],
+      });
+    }
+
     const validItems = cart.items.filter(
       (item) => item.product && item.product.isActive
     );
@@ -24,20 +49,22 @@ export const getCart = async (req, res) => {
       lineTotal: item.product.price * item.quantity,
     }));
 
-    const totalAmount = items.reduce(
-      (total, item) => total + item.lineTotal,
-      0
-    );
-
-    res.status(200).json({
+    const data = {
       success: true,
       items,
       totalItems: items.reduce(
         (total, item) => total + item.quantity,
         0
       ),
-      totalAmount,
-    });
+      totalAmount: items.reduce(
+        (total, item) => total + item.lineTotal,
+        0
+      ),
+    };
+
+    await setCache(cacheKey, data, 60);
+
+    res.status(200).json(data);
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -45,7 +72,6 @@ export const getCart = async (req, res) => {
     });
   }
 };
-
 
 // ADD PRODUCT TO CART
 export const addToCart = async (req, res) => {
@@ -85,7 +111,9 @@ export const addToCart = async (req, res) => {
       });
     }
 
-    let cart = await Cart.findOne({ user: req.user._id });
+    let cart = await Cart.findOne({
+      user: req.user._id,
+    });
 
     if (!cart) {
       cart = new Cart({
@@ -118,6 +146,9 @@ export const addToCart = async (req, res) => {
 
     await cart.save();
 
+    // Invalidate cart cache
+    await invalidateCache("cart");
+
     await cart.populate(
       "items.product",
       "name price images stock isActive"
@@ -135,7 +166,6 @@ export const addToCart = async (req, res) => {
     });
   }
 };
-
 
 // UPDATE PRODUCT QUANTITY
 export const updateCartItem = async (req, res) => {
@@ -176,7 +206,9 @@ export const updateCartItem = async (req, res) => {
       });
     }
 
-    const cart = await Cart.findOne({ user: req.user._id });
+    const cart = await Cart.findOne({
+      user: req.user._id,
+    });
 
     if (!cart) {
       return res.status(404).json({
@@ -200,6 +232,8 @@ export const updateCartItem = async (req, res) => {
 
     await cart.save();
 
+    await invalidateCache("cart");
+
     await cart.populate(
       "items.product",
       "name price images stock isActive"
@@ -218,7 +252,6 @@ export const updateCartItem = async (req, res) => {
   }
 };
 
-
 // REMOVE PRODUCT FROM CART
 export const removeFromCart = async (req, res) => {
   try {
@@ -231,7 +264,9 @@ export const removeFromCart = async (req, res) => {
       });
     }
 
-    const cart = await Cart.findOne({ user: req.user._id });
+    const cart = await Cart.findOne({
+      user: req.user._id,
+    });
 
     if (!cart) {
       return res.status(404).json({
@@ -255,6 +290,8 @@ export const removeFromCart = async (req, res) => {
 
     await cart.save();
 
+    await invalidateCache("cart");
+
     res.status(200).json({
       success: true,
       message: "Product removed from cart.",
@@ -268,11 +305,12 @@ export const removeFromCart = async (req, res) => {
   }
 };
 
-
 // CLEAR CART
 export const clearCart = async (req, res) => {
   try {
-    const cart = await Cart.findOne({ user: req.user._id });
+    const cart = await Cart.findOne({
+      user: req.user._id,
+    });
 
     if (!cart) {
       return res.status(200).json({
@@ -282,7 +320,10 @@ export const clearCart = async (req, res) => {
     }
 
     cart.items = [];
+
     await cart.save();
+
+    await invalidateCache("cart");
 
     res.status(200).json({
       success: true,

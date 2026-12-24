@@ -1,26 +1,45 @@
-
 import mongoose from "mongoose";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 
-// GET ACTIVE CATEGORIES
+import {
+  getCacheVersion,
+  getCache,
+  setCache,
+  invalidateCache,
+} from "../utils/cache.js";
+
+// GET CATEGORIES
 export const getCategories = async (req, res) => {
   try {
-    const categories = await Category.find({ isActive: true }).sort({
-      name: 1,
-    });
+    const version = await getCacheVersion("categories");
 
-    res.status(200).json({
+    const cacheKey = `categories:v${version}:all`;
+
+    // Check Redis cache
+    const cached = await getCache(cacheKey);
+
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
+    // Fetch from MongoDB
+    const categories = await Category.find().lean();
+
+    const result = {
       success: true,
-      count: categories.length,
       categories,
-    });
-  } catch (error) {
-    console.error("Get categories error:", error);
+    };
 
-    res.status(500).json({
+    // Store in Redis for 10 minutes
+    await setCache(cacheKey, result, 600);
+
+    return res.status(200).json(result);
+
+  } catch (error) {
+    return res.status(500).json({
       success: false,
-      message: "Unable to fetch categories.",
+      message: error.message,
     });
   }
 };
@@ -30,7 +49,7 @@ export const createCategory = async (req, res) => {
   try {
     const { name, description } = req.body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         success: false,
         message: "Category name is required.",
@@ -42,7 +61,10 @@ export const createCategory = async (req, res) => {
       description,
     });
 
-    res.status(201).json({
+    // Invalidate category and product caches
+    await invalidateCache("categories", "products");
+
+    return res.status(201).json({
       success: true,
       message: "Category created successfully.",
       category,
@@ -64,7 +86,7 @@ export const createCategory = async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to create category.",
     });
@@ -110,7 +132,10 @@ export const updateCategory = async (req, res) => {
 
     await category.save();
 
-    res.status(200).json({
+    // Products also contain populated category data
+    await invalidateCache("categories", "products");
+
+    return res.status(200).json({
       success: true,
       message: "Category updated successfully.",
       category,
@@ -132,7 +157,7 @@ export const updateCategory = async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to update category.",
     });
@@ -172,14 +197,17 @@ export const deleteCategory = async (req, res) => {
 
     await category.deleteOne();
 
-    res.status(200).json({
+    // Invalidate category and product caches
+    await invalidateCache("categories", "products");
+
+    return res.status(200).json({
       success: true,
       message: "Category deleted successfully.",
     });
   } catch (error) {
     console.error("Delete category error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to delete category.",
     });

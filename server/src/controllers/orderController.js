@@ -1,14 +1,20 @@
-
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
 
+// Redis imports
+import {
+  getCacheVersion,
+  getCache,
+  setCache,
+  invalidateCache,
+} from "../utils/cache.js";
+
 // CREATE ORDER
 export const createOrder = async (req, res) => {
   const { shippingAddress, paymentMethod = "cod" } = req.body;
 
-  // Validate payment method
   if (!["cod"].includes(paymentMethod)) {
     return res.status(400).json({
       success: false,
@@ -16,7 +22,6 @@ export const createOrder = async (req, res) => {
     });
   }
 
-  // Validate required address fields
   const requiredFields = [
     "fullName",
     "phone",
@@ -47,7 +52,6 @@ export const createOrder = async (req, res) => {
     let createdOrder;
 
     await session.withTransaction(async () => {
-      // Find the customer's cart
       const cart = await Cart.findOne({
         user: req.user._id,
       }).session(session);
@@ -59,7 +63,6 @@ export const createOrder = async (req, res) => {
       const orderItems = [];
       let subtotal = 0;
 
-      // Validate every product and reserve its stock
       for (const cartItem of cart.items) {
         const product = await Product.findOneAndUpdate(
           {
@@ -82,9 +85,7 @@ export const createOrder = async (req, res) => {
           );
         }
 
-        const itemTotal = product.price * cartItem.quantity;
-
-        subtotal += itemTotal;
+        subtotal += product.price * cartItem.quantity;
 
         orderItems.push({
           product: product._id,
@@ -95,11 +96,9 @@ export const createOrder = async (req, res) => {
         });
       }
 
-      // Example shipping fee: free above ₹1,000, otherwise ₹99
       const shippingFee = subtotal >= 1000 ? 0 : 99;
       const totalAmount = subtotal + shippingFee;
 
-      // Save order
       const orders = await Order.create(
         [
           {
@@ -119,18 +118,21 @@ export const createOrder = async (req, res) => {
 
       createdOrder = orders[0];
 
-      // Clear cart only after order creation succeeds
       cart.items = [];
       await cart.save({ session });
     });
 
-    res.status(201).json({
+    // Invalidate order and product caches after transaction
+    await invalidateCache("orders");
+    await invalidateCache("products");
+
+    return res.status(201).json({
       success: true,
       message: "Order placed successfully.",
       order: createdOrder,
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: error.message || "Unable to place order.",
     });
@@ -139,27 +141,51 @@ export const createOrder = async (req, res) => {
   }
 };
 
-
+// GET USER ORDERS
 export const getMyOrders = async (req, res) => {
   try {
+    const userId = req.user._id;
+
+    const version = await getCacheVersion("orders");
+
+    const cacheKey =
+      version !== null
+        ? `orders:v${version}:user:${userId}:all`
+        : null;
+
+    if (cacheKey) {
+      const cached = await getCache(cacheKey);
+
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+    }
+
     const orders = await Order.find({
-      user: req.user._id,
+      user: userId,
     }).sort({ createdAt: -1 });
 
-    res.status(200).json({
+    const result = {
       success: true,
       count: orders.length,
       orders,
-    });
+    };
+
+    // Cache for 5 minutes
+    if (cacheKey) {
+      await setCache(cacheKey, result, 300);
+    }
+
+    return res.status(200).json(result);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to retrieve your orders.",
     });
   }
 };
 
-
+// GET SINGLE USER ORDER
 export const getOrderById = async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -169,9 +195,27 @@ export const getOrderById = async (req, res) => {
       });
     }
 
+    const userId = req.user._id;
+    const { id } = req.params;
+
+    const version = await getCacheVersion("orders");
+
+    const cacheKey =
+      version !== null
+        ? `orders:v${version}:user:${userId}:detail:${id}`
+        : null;
+
+    if (cacheKey) {
+      const cached = await getCache(cacheKey);
+
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+    }
+
     const order = await Order.findOne({
-      _id: req.params.id,
-      user: req.user._id,
+      _id: id,
+      user: userId,
     }).populate("items.product", "name images");
 
     if (!order) {
@@ -181,39 +225,68 @@ export const getOrderById = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    const result = {
       success: true,
       order,
-    });
+    };
+
+    // Cache for 5 minutes
+    if (cacheKey) {
+      await setCache(cacheKey, result, 300);
+    }
+
+    return res.status(200).json(result);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to retrieve order.",
     });
   }
 };
 
-
+// GET ALL ORDERS - ADMIN
 export const getAllOrders = async (req, res) => {
   try {
+    const version = await getCacheVersion("orders");
+
+    const cacheKey =
+      version !== null
+        ? `orders:v${version}:admin:all`
+        : null;
+
+    if (cacheKey) {
+      const cached = await getCache(cacheKey);
+
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+    }
+
     const orders = await Order.find()
       .populate("user", "name email")
       .sort({ createdAt: -1 });
 
-    res.status(200).json({
+    const result = {
       success: true,
       count: orders.length,
       orders,
-    });
+    };
+
+    // Cache for 5 minutes
+    if (cacheKey) {
+      await setCache(cacheKey, result, 300);
+    }
+
+    return res.status(200).json(result);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to retrieve orders.",
     });
   }
 };
 
-
+// UPDATE ORDER STATUS - ADMIN
 export const updateOrderStatus = async (req, res) => {
   try {
     const { orderStatus } = req.body;
@@ -266,13 +339,16 @@ export const updateOrderStatus = async (req, res) => {
 
     await order.save();
 
-    res.status(200).json({
+    // Invalidate cached orders
+    await invalidateCache("orders");
+
+    return res.status(200).json({
       success: true,
       message: "Order status updated.",
       order,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to update order status.",
     });

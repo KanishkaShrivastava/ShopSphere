@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 
 const COOKIE_NAME = "shopsphere_token";
 
+// JWT Code
 function generateToken(id) {
   return jwt.sign(
     { id },

@@ -1,6 +1,5 @@
-import dotenv from "dotenv";
-
-dotenv.config();
+import dotenv from "dotenv/config";
+import redisClient from "./src/config/redis.js";
 
 const startServer = async () => {
   try {
@@ -11,6 +10,7 @@ const startServer = async () => {
     );
 
     await connectDB();
+    await redisClient.connect();
 
     const PORT = process.env.PORT || 5000;
 

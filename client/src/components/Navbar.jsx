@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { selectCartCount } from "../features/cart/cartSlice";
+import { selectCartCount,clearCart } from "../features/cart/cartSlice";
 import { logout, logoutUser, selectCurrentUser } from "../features/auth/authSlice";
 
 function Navbar() {
@@ -9,11 +9,18 @@ function Navbar() {
   const cartCount = useSelector(selectCartCount);
   const user = useSelector(selectCurrentUser);
 
-  const handleLogout = async () => {
+ const handleLogout = async () => {
+  try {
     await logoutUser();
+
     dispatch(logout());
-    navigate("/");
-  };
+    dispatch(clearCart());
+
+    navigate("/", { replace: true });
+  } catch (error) {
+    console.error("Logout failed:", error);
+  }
+};
 
   const navLinkClass = ({ isActive }) =>
     `relative py-1.5 text-[15px] font-medium transition-colors ${

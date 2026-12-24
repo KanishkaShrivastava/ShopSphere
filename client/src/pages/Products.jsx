@@ -1,84 +1,157 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useProducts } from "../admin/context/ProductContext";
+import api from "../api/v1/axios";
 import ProductCard from "../components/ProductCard";
+
+function normalizeProduct(p) {
+  const images = Array.isArray(p.images)
+    ? p.images
+    : p.image
+      ? [p.image]
+      : [];
+
+  return {
+    ...p,
+    id: p._id || p.id,
+    images,
+    image: images[0] || "",
+    category:
+      typeof p.category === "object" && p.category !== null
+        ? p.category.name
+        : p.category || "General",
+    categoryId:
+      typeof p.category === "object" && p.category !== null
+        ? p.category._id
+        : p.category,
+    rating: p.ratingAverage ?? p.rating ?? 0,
+    ratingCount: p.ratingCount ?? 0,
+  };
+}
 
 function Products() {
   const [searchParams, setSearchParams] = useSearchParams();
   const category = searchParams.get("category") || "All";
-  const { products, categories: storeCategories } = useProducts();
 
+  const { categories: storeCategories, loading: categoriesLoading } =
+    useProducts();
+
+  const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [sort, setSort] = useState("default");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const productsPerPage = 6;
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const categories = [
-  "All",
-  ...storeCategories.map((cat) => cat.name)
-];
+    "All",
+    ...(storeCategories || []).map((cat) => cat.name),
+  ];
 
-  const handleCategoryChange = (cat) => {
-    setCurrentPage(1);
-    if (cat === "All") {
-      searchParams.delete("category");
-      setSearchParams(searchParams);
-    } else {
-      setSearchParams({ category: cat });
-    }
-  };
-
-  const filteredProducts = useMemo(() => {
-    let result = [...products];
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (product) =>
-          product.name?.toLowerCase().includes(q) ||
-          product.description?.toLowerCase().includes(q)
-      );
-    }
-
-    if (category !== "All") {
-      result = result.filter((product) => product.category === category);
-    }
-
-    if (minPrice !== "") {
-      result = result.filter((product) => product.price >= Number(minPrice));
-    }
-
-    if (maxPrice !== "") {
-      result = result.filter((product) => product.price <= Number(maxPrice));
-    }
-
-    if (sort === "low-high") {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sort === "high-low") {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sort === "rating") {
-      result.sort((a, b) => b.rating - a.rating);
-    }
-
-    return result;
-  }, [products, search, category, minPrice, maxPrice, sort]);
-
-  const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
-  const startIndex = (currentPage - 1) * productsPerPage;
-  const currentProducts = filteredProducts.slice(
-    startIndex,
-    startIndex + productsPerPage
+  const selectedCategory = (storeCategories || []).find(
+    (cat) => cat.name === category
   );
+
+  const categoryId = selectedCategory?._id;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [category]);
+
+  useEffect(() => {
+    // Wait for categories before resolving a category name to its ID.
+    if (categoriesLoading) return;
+
+    if (category !== "All" && !categoryId) {
+      setProducts([]);
+      setTotalProducts(0);
+      setTotalPages(1);
+      setError("Category not found.");
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+
+    async function fetchProducts() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await api.get("/products", {
+  signal: controller.signal,
+  params: {
+    page: currentPage,
+    limit: 20,
+    ...(categoryId && { category: categoryId }),
+    ...(search.trim() && { search: search.trim() }),
+  },
+});
+
+        if (!active) return;
+
+        const data = response.data;
+
+        setProducts((data.products || []).map(normalizeProduct));
+        setTotalPages(Math.max(1, data.pages || 1));
+        setTotalProducts(data.total || 0);
+      } catch (err) {
+        if (!active || err.code === "ERR_CANCELED") return;
+        setProducts([]);
+        setTotalProducts(0);
+        setTotalPages(1);
+        setError(
+          err.response?.data?.message || "Unable to load products."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    fetchProducts();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    currentPage,
+    category,
+    categoryId,
+    categoriesLoading,
+    search,
+    minPrice,
+    maxPrice,
+    sort,
+  ]);
+
+  function handleCategoryChange(cat) {
+    setCurrentPage(1);
+
+    const nextParams = new URLSearchParams(searchParams);
+
+    if (cat === "All") {
+      nextParams.delete("category");
+    } else {
+      nextParams.set("category", cat);
+    }
+
+    setSearchParams(nextParams);
+  }
 
   function clearFilters() {
     setSearch("");
-    handleCategoryChange("All");
     setMinPrice("");
     setMaxPrice("");
     setSort("default");
     setCurrentPage(1);
+    handleCategoryChange("All");
   }
 
   return (
@@ -116,7 +189,9 @@ function Products() {
 
       <div className="grid grid-cols-1 gap-7 md:grid-cols-[240px_1fr]">
         <aside className="h-fit rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="mb-4 text-lg font-bold text-slate-900">Filters</h3>
+          <h3 className="mb-4 text-lg font-bold text-slate-900">
+            Filters
+          </h3>
 
           <h4 className="mt-5 mb-3 text-xs font-bold tracking-wider text-slate-500 uppercase">
             Category
@@ -178,47 +253,56 @@ function Products() {
         </aside>
 
         <section className="min-w-0">
-          <p className="mb-4 text-sm text-slate-500">
-            Showing {currentProducts.length} of {filteredProducts.length}{" "}
-            products
-          </p>
-
-          <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
-            {currentProducts.length > 0 ? (
-              currentProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))
-            ) : (
-              <p className="col-span-full py-12 text-center text-slate-500">
-                No products found.
+          {loading ? (
+            <p className="py-12 text-center text-slate-500">
+              Loading products...
+            </p>
+          ) : error ? (
+            <p className="py-12 text-center text-red-600">{error}</p>
+          ) : (
+            <>
+              <p className="mb-4 text-sm text-slate-500">
+                Showing {products.length} of {totalProducts} products
               </p>
-            )}
-          </div>
 
-          {totalPages > 1 && (
-            <div className="mt-10 flex items-center justify-center gap-4">
-              <button
-                type="button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage((prev) => prev - 1)}
-                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                Previous
-              </button>
+              <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
+                {products.length > 0 ? (
+                  products.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))
+                ) : (
+                  <p className="col-span-full py-12 text-center text-slate-500">
+                    No products found.
+                  </p>
+                )}
+              </div>
 
-              <span className="text-sm font-medium text-slate-600">
-                Page {currentPage} of {totalPages}
-              </span>
+              {totalPages > 1 && (
+                <div className="mt-10 flex items-center justify-center gap-4">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((prev) => prev - 1)}
+                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                  >
+                    Previous
+                  </button>
 
-              <button
-                type="button"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage((prev) => prev + 1)}
-                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                Next
-              </button>
-            </div>
+                  <span className="text-sm font-medium text-slate-600">
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((prev) => prev + 1)}
+                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

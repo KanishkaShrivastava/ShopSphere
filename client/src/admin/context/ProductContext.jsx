@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -11,7 +10,6 @@ import api from "../../api/v1/axios";
 
 const ProductContext = createContext(null);
 
-// Normalize backend product response for existing admin components
 function normalizeServerProduct(p) {
   const images = Array.isArray(p.images)
     ? p.images
@@ -37,8 +35,6 @@ function normalizeServerProduct(p) {
   };
 }
 
-// Convert product data into a request body.
-// Supports File objects, FileLists, arrays of files and existing image URLs.
 function createProductFormData(product) {
   const formData = new FormData();
 
@@ -79,92 +75,114 @@ export function ProductProvider({ children }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
 
+  const [pagination, setPagination] = useState({
+    page: 1,
+    pages: 1,
+    total: 0,
+  });
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // FETCH ADMIN PRODUCTS
-  const fetchProducts = useCallback(async () => {
-    try {
-      const response = await api.get("/products");
+  // Fetch one page. The backend decides the page size.
+  const fetchProducts = useCallback(async (page = 1) => {
+  try {
+    setError("");
 
-      const serverProducts = response.data?.products || [];
+    const response = await api.get("/products", {
+      params: {
+        page,
+        limit: 20,
+      },
+    });
 
-      setProducts(serverProducts.map(normalizeServerProduct));
+    const data = response.data;
+    const list = (data.products || []).map(normalizeServerProduct);
 
-      return serverProducts;
-    } catch (err) {
-      const message =
-        err.response?.data?.message || "Unable to fetch products.";
+    setProducts(list);
 
-      setError(message);
-      throw err;
-    }
-  }, []);
+    setPagination({
+      page: data.page ?? page,
+      pages: data.pages ?? 1,
+      total: data.total ?? 0,
+    });
 
-  // FETCH CATEGORIES
+    return list;
+  } catch (err) {
+    setError(
+      err.response?.data?.message || "Unable to fetch products."
+    );
+    throw err;
+  }
+}, []);
+
   const fetchCategories = useCallback(async () => {
     try {
       const response = await api.get("/categories");
+      const list = response.data?.categories || [];
 
-      const serverCategories = response.data?.categories || [];
-
-      setCategories(serverCategories);
-
-      return serverCategories;
+      setCategories(list);
+      return list;
     } catch (err) {
-      const message =
-        err.response?.data?.message || "Unable to fetch categories.";
-
-      setError(message);
+      setError(
+        err.response?.data?.message || "Unable to fetch categories."
+      );
       throw err;
     }
   }, []);
 
-  // INITIAL DATA LOAD
+  // Call this only when both products and categories need refreshing.
   const refreshData = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
       await Promise.all([
-        fetchProducts(),
+        fetchProducts(1),
         fetchCategories(),
       ]);
     } catch (err) {
-      console.error("Admin data loading error:", err);
+      console.error("Data loading error:", err);
     } finally {
       setLoading(false);
     }
   }, [fetchProducts, fetchCategories]);
 
+  // Do not fetch products here. Each page owns its product request.
   useEffect(() => {
-    refreshData();
-  }, [refreshData]);
+    let active = true;
 
-  // ==========================================
+    async function loadCategories() {
+      setLoading(true);
+
+      try {
+        await fetchCategories();
+      } catch (err) {
+        console.error("Category loading error:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, [fetchCategories]);
+
   // PRODUCT OPERATIONS
-  // ==========================================
 
-  // ADD PRODUCT
   async function addProduct(product) {
     try {
       setError("");
 
       const formData = createProductFormData(product);
+      const response = await api.post("/products", formData);
 
-      const response = await api.post(
-        "/products",
-        formData
-      );
+      const newProduct = normalizeServerProduct(response.data.product);
 
-      const newProduct = normalizeServerProduct(
-        response.data.product
-      );
-
-      setProducts((previous) => [
-        newProduct,
-        ...previous,
-      ]);
+      setProducts((previous) => [newProduct, ...previous]);
 
       return {
         success: true,
@@ -176,47 +194,34 @@ export function ProductProvider({ children }) {
         err.response?.data?.message || "Unable to add product.";
 
       setError(message);
-
-      return {
-        success: false,
-        message,
-      };
+      return { success: false, message };
     }
   }
 
-  // UPDATE PRODUCT
   async function updateProduct(id, updatedData) {
     try {
       setError("");
 
-      const hasNewImages =
-        updatedData.images &&
-        Array.from(updatedData.images).some(
-          (image) => image instanceof File
-        );
+      const images = updatedData.images
+        ? Array.from(updatedData.images)
+        : [];
 
-      // Product details and images use separate backend routes.
+      const newImages = images.filter((image) => image instanceof File);
+
       const payload = { ...updatedData };
-
       delete payload.images;
       delete payload.image;
 
-      const response = await api.put(
-        `/products/${id}`,
-        payload
-      );
+      const response = await api.put(`/products/${id}`, payload);
 
-      let updatedProduct = normalizeServerProduct(
-        response.data.product
-      );
+      let updatedProduct = normalizeServerProduct(response.data.product);
 
-      if (hasNewImages) {
+      // The image endpoint identifies the product by SKU.
+      if (newImages.length > 0) {
         const imageData = new FormData();
 
-        Array.from(updatedData.images).forEach((image) => {
-          if (image instanceof File) {
-            imageData.append("images", image);
-          }
+        newImages.forEach((image) => {
+          imageData.append("images", image);
         });
 
         const imageResponse = await api.put(
@@ -224,72 +229,56 @@ export function ProductProvider({ children }) {
           imageData
         );
 
-        updatedProduct = normalizeServerProduct(
-          imageResponse.data.product
-        );
+        updatedProduct = normalizeServerProduct(imageResponse.data.product);
       }
 
       setProducts((previous) =>
         previous.map((product) =>
-          String(product.id) === String(id)
-            ? updatedProduct
-            : product
+          String(product.id) === String(id) ? updatedProduct : product
         )
       );
 
       return {
         success: true,
         product: updatedProduct,
-        message: response.data.message || "Product updated successfully.",
+        message:
+          response.data.message || "Product updated successfully.",
       };
     } catch (err) {
       const message =
         err.response?.data?.message || "Unable to update product.";
 
       setError(message);
-
-      return {
-        success: false,
-        message,
-      };
+      return { success: false, message };
     }
   }
 
-  // DELETE PRODUCT
   async function deleteProduct(id) {
     try {
       setError("");
 
-      const response = await api.delete(
-        `/products/${id}`
-      );
+      const response = await api.delete(`/products/${id}`);
 
       setProducts((previous) =>
-        previous.filter(
-          (product) => String(product.id) !== String(id)
-        )
+        previous.filter((product) => String(product.id) !== String(id))
       );
 
       return {
         success: true,
-        message: response.data.message || "Product deleted successfully.",
+        message:
+          response.data.message || "Product deleted successfully.",
       };
     } catch (err) {
       const message =
         err.response?.data?.message || "Unable to delete product.";
 
       setError(message);
-
-      return {
-        success: false,
-        message,
-      };
+      return { success: false, message };
     }
   }
 
   // CATEGORY OPERATIONS
 
-  // ADD CATEGORY
   async function addCategory(categoryData) {
     const name =
       typeof categoryData === "string"
@@ -306,9 +295,10 @@ export function ProductProvider({ children }) {
     try {
       const response = await api.post("/categories", {
         name,
-        description: typeof categoryData === "string"
-    ? ""
-    : categoryData.description || "",
+        description:
+          typeof categoryData === "string"
+            ? ""
+            : categoryData.description || "",
       });
 
       await fetchCategories();
@@ -327,7 +317,6 @@ export function ProductProvider({ children }) {
     }
   }
 
-  // UPDATE CATEGORY
   async function updateCategory(categoryId, newName) {
     const name = newName.trim();
 
@@ -339,15 +328,11 @@ export function ProductProvider({ children }) {
     }
 
     try {
-      const response = await api.put(
-        `/categories/${categoryId}`,
-        { name }
-      );
+      const response = await api.put(`/categories/${categoryId}`, {
+        name,
+      });
 
-      await Promise.all([
-        fetchCategories(),
-        fetchProducts(),
-      ]);
+      await fetchCategories();
 
       return {
         success: true,
@@ -363,12 +348,9 @@ export function ProductProvider({ children }) {
     }
   }
 
-  // DELETE CATEGORY
   async function deleteCategory(categoryId) {
     try {
-      const response = await api.delete(
-        `/categories/${categoryId}`
-      );
+      const response = await api.delete(`/categories/${categoryId}`);
 
       await fetchCategories();
 
@@ -390,17 +372,15 @@ export function ProductProvider({ children }) {
       value={{
         products,
         categories,
+        pagination,
         loading,
         error,
-
         fetchProducts,
         fetchCategories,
         refreshData,
-
         addProduct,
         updateProduct,
         deleteProduct,
-
         addCategory,
         updateCategory,
         deleteCategory,
@@ -416,9 +396,7 @@ export function useProducts() {
   const context = useContext(ProductContext);
 
   if (!context) {
-    throw new Error(
-      "useProducts must be used inside ProductProvider"
-    );
+    throw new Error("useProducts must be used inside ProductProvider");
   }
 
   return context;
